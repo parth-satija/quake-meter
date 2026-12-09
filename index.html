@@ -2,96 +2,84 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>HydroSeismic AI - Liquid Surface Tensor Analysis</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>HydroSeismic - Liquid Surface Seismograph</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-        body { background: #05050a; color: #00ffcc; min-height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-        
-        /* Camera Background & Viewport */
-        .camera-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; overflow: hidden; background: #000; }
-        #webcam { width: 100%; height: 100%; object-fit: cover; filter: contrast(1.2) brightness(0.9) saturate(1.1); }
-        
-        /* Sci-Fi HUD Overlay */
-        .hud-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 20px; }
-        
-        .hud-header { display: flex; justify-content: space-between; align-items: flex-start; }
-        .hud-title { font-family: monospace; font-size: 1.1rem; font-weight: bold; color: #00ffcc; text-shadow: 0 0 10px rgba(0,255,204,0.7); background: rgba(0, 0, 0, 0.6); padding: 8px 14px; border-radius: 6px; border: 1px solid rgba(0,255,204,0.4); }
-        .hud-status { font-family: monospace; font-size: 0.85rem; padding: 6px 12px; border-radius: 6px; background: rgba(0,0,0,0.7); border: 1px solid #00ffcc; color: #00ffcc; box-shadow: 0 0 10px rgba(0,255,204,0.3); }
-        .hud-status.warning { border-color: #ffaa00; color: #ffaa00; text-shadow: 0 0 10px rgba(255,170,0,0.7); }
-        .hud-status.danger { border-color: #ff3333; color: #ff3333; animation: pulse 0.5s infinite; text-shadow: 0 0 15px rgba(255,51,51,0.9); }
+        body { background: #0b0f19; color: #f8fafc; height: 100vh; width: 100vw; display: flex; flex-direction: row; overflow: hidden; }
 
-        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+        /* Left Side: Camera Viewport */
+        .camera-panel { flex: 1.2; position: relative; background: #000; display: flex; align-items: center; justify-content: center; border-right: 1px solid #1e293b; }
+        #webcam { width: 100%; height: 100%; object-fit: cover; }
+        .camera-overlay-box { position: absolute; width: 180px; height: 180px; border: 2px solid rgba(56, 189, 248, 0.7); border-radius: 12px; pointer-events: none; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; }
+        .camera-overlay-box span { background: rgba(15, 23, 42, 0.8); color: #38bdf8; font-size: 0.75rem; padding: 2px 6px; border-radius: 4px; font-weight: 500; }
 
-        /* Targeting Reticle & Grid */
-        .reticle-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 220px; height: 220px; border: 2px dashed rgba(0, 255, 204, 0.5); border-radius: 50%; display: flex; align-items: center; justify-content: center; pointer-events: none; animation: spin 20s linear infinite; }
-        .reticle-inner { width: 60px; height: 60px; border: 1px solid rgba(0, 255, 204, 0.8); border-radius: 50%; position: absolute; }
-        .crosshair-h { position: absolute; width: 100%; height: 1px; background: rgba(0,255,204,0.4); }
-        .crosshair-v { position: absolute; height: 100%; width: 1px; background: rgba(0,255,204,0.4); }
-        @keyframes spin { 100% { transform: translate(-50%, -50%) rotate(360deg); } }
+        /* Right Side: Dashboard & Telemetry */
+        .dashboard-panel { flex: 1; background: #0f172a; display: flex; flex-direction: column; padding: 16px; justify-content: space-between; gap: 12px; overflow-y: auto; }
 
-        /* AI Analysis Bounding Boxes */
-        .ai-box { position: absolute; border: 1px solid rgba(0,255,204,0.8); background: rgba(0,255,204,0.05); padding: 4px; font-family: monospace; font-size: 0.7rem; color: #00ffcc; top: 40%; left: 35%; width: 120px; height: 120px; }
-        .ai-box::after { content: 'LIQUID_SURFACE_TENSOR [99.4%]'; position: absolute; bottom: -18px; left: 0; white-space: nowrap; background: rgba(0,0,0,0.8); padding: 2px 4px; border: 1px solid #00ffcc; }
+        header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; padding-bottom: 10px; }
+        h1 { font-size: 1.2rem; font-weight: 600; color: #f8fafc; letter-spacing: -0.025em; }
+        .status-badge { font-size: 0.75rem; font-weight: 600; padding: 4px 10px; border-radius: 20px; background: #1e293b; color: #94a3b8; border: 1px solid #334155; text-transform: uppercase; }
+        .status-badge.active { background: #065f46; color: #34d399; border-color: #059669; }
+        .status-badge.warning { background: #78350f; color: #fbbf24; border-color: #d97706; }
+        .status-badge.danger { background: #7f1d1d; color: #f87171; border-color: #dc2626; }
 
-        /* HUD Footer & Controls */
-        .hud-footer { background: rgba(5, 5, 10, 0.85); backdrop-filter: blur(10px); border: 1px solid rgba(0,255,204,0.3); border-radius: 12px; padding: 15px; display: flex; flex-direction: column; gap: 12px; pointer-events: auto; max-width: 500px; margin: 0 auto; width: 100%; box-shadow: 0 10px 30px rgba(0,0,0,0.8); }
-        
-        .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-        .metric-card { background: rgba(0,255,204,0.05); border: 1px solid rgba(0,255,204,0.2); border-radius: 8px; padding: 8px; text-align: center; }
-        .metric-label { font-size: 0.65rem; color: #88ffcc; text-transform: uppercase; font-family: monospace; margin-bottom: 3px; }
-        .metric-value { font-size: 1.1rem; font-weight: bold; color: #00ffcc; font-family: monospace; }
+        .metrics-container { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .metric-card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 10px; text-align: center; }
+        .metric-label { font-size: 0.7rem; color: #94a3b8; text-transform: uppercase; margin-bottom: 4px; font-weight: 500; }
+        .metric-value { font-size: 1.15rem; font-weight: 700; color: #f8fafc; }
 
-        canvas.wave-canvas { width: 100%; height: 50px; background: rgba(0,0,0,0.6); border: 1px solid rgba(0,255,204,0.3); border-radius: 6px; display: block; }
+        .graph-container { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+        .graph-header { display: flex; justify-content: space-between; font-size: 0.75rem; color: #94a3b8; }
+        canvas { width: 100%; height: 90px; background: #0b0f19; border-radius: 6px; display: block; }
 
-        .control-row { display: flex; gap: 10px; }
-        button { flex: 1; background: rgba(0,255,204,0.15); color: #00ffcc; border: 1px solid #00ffcc; padding: 12px; border-radius: 8px; font-weight: bold; font-family: monospace; cursor: pointer; text-transform: uppercase; letter-spacing: 0.05em; transition: all 0.2s; }
-        button:hover { background: rgba(0,255,204,0.3); box-shadow: 0 0 15px rgba(0,255,204,0.5); }
-        button.secondary { background: rgba(255,170,0,0.15); border-color: #ffaa00; color: #ffaa00; }
-        button.secondary:hover { background: rgba(255,170,0,0.3); box-shadow: 0 0 15px rgba(255,170,0,0.5); }
+        .controls { display: flex; gap: 10px; }
+        button { flex: 1; background: #0284c7; color: white; border: none; padding: 10px; border-radius: 8px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+        button:hover { background: #0369a1; }
+        button.secondary { background: #334155; color: #f8fafc; }
+        button.secondary:hover { background: #475569; }
     </style>
 </head>
 <body>
-    <div class="camera-container">
+    <div class="camera-panel">
         <video id="webcam" autoplay playsinline muted></video>
+        <div class="camera-overlay-box">
+            <span>Surface Tracking</span>
+        </div>
     </div>
 
-    <div class="hud-overlay">
-        <div class="hud-header">
-            <div class="hud-title">HYDRO-SEISMIC AI v4.2 // OPTIC-FLUID TENSOR</div>
-            <div id="statusBadge" class="hud-status">STANDBY</div>
+    <div class="dashboard-panel">
+        <header>
+            <h1>HydroSeismic Monitor</h1>
+            <div id="statusBadge" class="status-badge">Standby</div>
+        </header>
+
+        <div class="metrics-container">
+            <div class="metric-card">
+                <div class="metric-label">Frequency</div>
+                <div class="metric-value" id="freqVal">0.0 Hz</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Magnitude</div>
+                <div class="metric-value" id="peakVal">M 0.0</div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-label">Intensity</div>
+                <div class="metric-value" id="intensityVal" style="font-size: 0.95rem; margin-top: 2px;">I (Calm)</div>
+            </div>
         </div>
 
-        <div class="reticle-center">
-            <div class="crosshair-h"></div>
-            <div class="crosshair-v"></div>
-            <div class="reticle-inner"></div>
+        <div class="graph-container">
+            <div class="graph-header">
+                <span>Real-time Waveform</span>
+                <span id="scaleLabel">Scale: 1.0x</span>
+            </div>
+            <canvas id="seismograph"></canvas>
         </div>
 
-        <div class="ai-box"></div>
-
-        <div class="hud-footer">
-            <div class="metrics-grid">
-                <div class="metric-card">
-                    <div class="metric-label">Ripple Hz</div>
-                    <div class="metric-value" id="freqVal">0.00 Hz</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">Est. Richter</div>
-                    <div class="metric-value" id="peakVal">M 0.0</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">Mercalli</div>
-                    <div class="metric-value" id="intensityVal">I (Calm)</div>
-                </div>
-            </div>
-
-            <canvas id="seismograph" class="wave-canvas"></canvas>
-
-            <div class="control-row">
-                <button id="permissionBtn">Initialize AI Cam</button>
-                <button class="secondary" id="simulateBtn">Test Surge</button>
-            </div>
+        <div class="controls">
+            <button id="permissionBtn">Start Monitoring</button>
+            <button class="secondary" id="simulateBtn">Test Surge</button>
         </div>
     </div>
 
@@ -107,30 +95,40 @@
         const ctx = canvas.getContext('2d');
 
         function resizeCanvas() {
-            canvas.width = canvas.parentElement.clientWidth - 30;
-            canvas.height = 50;
+            canvas.width = canvas.parentElement.clientWidth - 20;
+            canvas.height = 90;
         }
         window.addEventListener('resize', resizeCanvas);
         resizeCanvas();
 
-        let historyData = new Array(100).fill(0);
+        let historyData = new Array(120).fill(0);
         let currentMagnitude = 0.0;
         let isRunning = false;
         let simulatedBoost = 0;
 
         function getMercalli(m) {
-            if (m < 2.0) return { text: "I (Quiet)", class: "" };
-            if (m < 3.5) return { text: "III-IV (Minor)", class: "warning" };
-            if (m < 5.0) return { text: "V-VI (Moderate)", class: "warning" };
-            if (m < 6.5) return { text: "VII-VIII (Strong)", class: "danger" };
-            return { text: "IX+ (DISASTER)", class: "danger" };
+            if (m < 2.0) return { text: "I (Calm)", class: "" };
+            if (m < 3.5) return { text: "III (Light)", class: "warning" };
+            if (m < 5.0) return { text: "V (Moderate)", class: "warning" };
+            if (m < 6.5) return { text: "VII (Strong)", class: "danger" };
+            return { text: "IX+ (Severe)", class: "danger" };
         }
 
         function drawWave() {
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            ctx.fillStyle = '#0b0f19';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            ctx.strokeStyle = currentMagnitude > 5.0 ? '#ff3333' : (currentMagnitude > 3.0 ? '#ffaa00' : '#00ffcc');
+            // Draw subtle grid lines
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.height; i += 30) {
+                ctx.beginPath();
+                ctx.moveTo(0, i);
+                ctx.lineTo(canvas.width, i);
+                ctx.stroke();
+            }
+
+            ctx.strokeStyle = currentMagnitude > 5.0 ? '#f87171' : (currentMagnitude > 3.0 ? '#fbbf24' : '#38bdf8');
             ctx.lineWidth = 2;
             ctx.beginPath();
             const sliceWidth = canvas.width / (historyData.length - 1);
@@ -138,7 +136,7 @@
 
             for (let i = 0; i < historyData.length; i++) {
                 const v = historyData[i];
-                const y = canvas.height - (v / 8.0) * canvas.height;
+                const y = (canvas.height / 2) - (v * 8);
                 if (i === 0) ctx.moveTo(x, y);
                 else ctx.lineTo(x, y);
                 x += sliceWidth;
@@ -148,7 +146,6 @@
         }
         requestAnimationFrame(drawWave);
 
-        // Camera startup
         async function startCamera() {
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({
@@ -157,51 +154,48 @@
                 });
                 webcam.srcObject = stream;
                 isRunning = true;
-                permissionBtn.textContent = 'AI Active';
-                statusBadge.textContent = 'SCANNING LIQUID SURFACE';
-                statusBadge.className = 'hud-status warning';
+                permissionBtn.textContent = 'Active';
+                permissionBtn.style.background = '#059669';
+                statusBadge.textContent = 'Monitoring';
+                statusBadge.className = 'status-badge active';
             } catch (e) {
                 console.error("Camera error:", e);
-                // Fallback simulation if camera is blocked or unavailable
                 isRunning = true;
-                permissionBtn.textContent = 'AI Active (Simulated)';
-                statusBadge.textContent = 'SCANNING (VIRTUAL FEED)';
-                statusBadge.className = 'hud-status warning';
+                permissionBtn.textContent = 'Active (Simulated)';
+                permissionBtn.style.background = '#059669';
+                statusBadge.textContent = 'Simulated';
+                statusBadge.className = 'status-badge active';
             }
         }
 
         permissionBtn.addEventListener('click', startCamera);
 
         simulateBtn.addEventListener('click', () => {
-            simulatedBoost = 6.8 + Math.random() * 1.5;
-            statusBadge.textContent = 'SEISMIC ANOMALY DETECTED!';
-            statusBadge.className = 'hud-status danger';
+            simulatedBoost = 5.5 + Math.random() * 2.0;
+            statusBadge.textContent = 'Event Detected';
+            statusBadge.className = 'status-badge danger';
             setTimeout(() => {
                 if (isRunning) {
-                    statusBadge.textContent = 'ANALYZING TENSOR WAVE';
-                    statusBadge.className = 'hud-status warning';
+                    statusBadge.textContent = 'Monitoring';
+                    statusBadge.className = 'status-badge active';
                 }
             }, 4000);
         });
 
-        // Main Loop for fake AI analysis & sensor fusion
         setInterval(() => {
             if (!isRunning) return;
 
-            let baseNoise = 0.8 + Math.random() * 0.4;
+            let baseNoise = 0.2 + Math.random() * 0.3;
             if (simulatedBoost > 0) {
                 baseNoise = simulatedBoost;
-                simulatedBoost *= 0.92; // exponential decay
-                if (simulatedBoost < 0.5) simulatedBoost = 0;
-            } else {
-                // Natural tiny fluctuations
-                simulatedBoost = Math.max(0, simulatedBoost - 0.1);
+                simulatedBoost *= 0.9;
+                if (simulatedBoost < 0.2) simulatedBoost = 0;
             }
 
-            currentMagnitude = baseNoise + (Math.random() * 0.3);
-            if (currentMagnitude > 8.5) currentMagnitude = 8.5;
+            currentMagnitude = baseNoise + (Math.random() * 0.2);
+            if (currentMagnitude > 8.0) currentMagnitude = 8.0;
 
-            const freq = (currentMagnitude * 1.8 + Math.random() * 0.2).toFixed(2);
+            const freq = (currentMagnitude * 1.5 + Math.random() * 0.1).toFixed(1);
             freqVal.textContent = freq + ' Hz';
             peakVal.textContent = 'M ' + currentMagnitude.toFixed(1);
             
@@ -212,16 +206,15 @@
             historyData.push(currentMagnitude);
         }, 150);
 
-        // Also hook up device motion if available to make it react to real shakes too!
         window.addEventListener('devicemotion', (event) => {
             const acc = event.accelerationIncludingGravity;
             if (!acc) return;
             const totalAcc = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
             const dev = Math.abs(totalAcc - 9.8);
-            if (dev > 0.5) {
-                simulatedBoost = Math.min(9.0, dev * 1.5);
-                statusBadge.textContent = 'PHYSICAL SHAKE REGISTERED';
-                statusBadge.className = 'hud-status danger';
+            if (dev > 0.4) {
+                simulatedBoost = Math.min(7.5, dev * 1.2);
+                statusBadge.textContent = 'Motion Alert';
+                statusBadge.className = 'status-badge warning';
             }
         });
     </script>
