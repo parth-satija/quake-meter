@@ -1,0 +1,180 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Earthquake Sensor & Seismograph</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        body { background: #0f172a; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        .container { width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: 20px; }
+        header { text-align: center; padding: 10px 0; }
+        h1 { font-size: 1.8rem; margin-bottom: 5px; color: #38bdf8; }
+        p.subtitle { color: #94a3b8; font-size: 0.95rem; }
+        .card { background: #1e293b; border-radius: 16px; padding: 20px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3); border: 1px solid #334155; }
+        .status-box { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .badge { padding: 6px 12px; border-radius: 20px; font-weight: 600; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; }
+        .badge.safe { background: #065f46; color: #34d399; }
+        .badge.warning { background: #78350f; color: #fbbf24; }
+        .badge.danger { background: #7f1d1d; color: #f87171; animation: pulse 1s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+        .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 20px; }
+        .metric { background: #0f172a; padding: 15px; border-radius: 12px; text-align: center; border: 1px solid #334155; }
+        .metric .label { font-size: 0.8rem; color: #94a3b8; text-transform: uppercase; margin-bottom: 5px; }
+        .metric .value { font-size: 1.6rem; font-weight: bold; color: #f8fafc; }
+        canvas { width: 100%; height: 180px; background: #0b0f19; border-radius: 8px; border: 1px solid #334155; display: block; }
+        button { width: 100%; background: #0284c7; color: white; border: none; padding: 14px; border-radius: 12px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+        button:hover { background: #0369a1; }
+        button:active { transform: scale(0.98); }
+        .log { max-height: 120px; overflow-y: auto; font-family: monospace; font-size: 0.8rem; color: #94a3b8; background: #0b0f19; padding: 10px; border-radius: 8px; border: 1px solid #334155; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>quake-meter</h1>
+            <p class="subtitle">Real-time device accelerometer seismograph</p>
+        </header>
+
+        <div class="card">
+            <div class="status-box">
+                <span style="font-weight: 600;">Status</span>
+                <span id="statusBadge" class="badge safe">Idle</span>
+            </div>
+            
+            <button id="permissionBtn">Enable Sensor</button>
+        </div>
+
+        <div class="card">
+            <div class="metrics">
+                <div class="metric">
+                    <div class="label">Peak Accel</div>
+                    <div class="value" id="peakVal">0.00 <span style="font-size: 0.9rem;">m/s²</span></div>
+                </div>
+                <div class="metric">
+                    <div class="label">Est. Intensity</div>
+                    <div class="value" id="intensityVal">I (Quiet)</div>
+                </div>
+            </div>
+
+            <canvas id="seismograph"></canvas>
+            
+            <div class="log" id="logBox">[System] Ready to monitor vibrations...</div>
+        </div>
+    </div>
+
+    <script>
+        const permissionBtn = document.getElementById('permissionBtn');
+        const statusBadge = document.getElementById('statusBadge');
+        const peakVal = document.getElementById('peakVal');
+        const intensityVal = document.getElementById('intensityVal');
+        const logBox = document.getElementById('logBox');
+        const canvas = document.getElementById('seismograph');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth - 40;
+            canvas.height = 180;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        let historyData = new Array(150).fill(0);
+        let peak = 0;
+        let isMonitoring = false;
+
+        function log(msg) {
+            const time = new Date().toLocaleTimeString();
+            logBox.innerHTML += `[${time}] ${msg}<br>`;
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        function getMercalli(accel) {
+            if (accel < 0.1) return { text: "I (Not Felt)", class: "safe" };
+            if (accel < 0.5) return { text: "II-III (Weak)", class: "safe" };
+            if (accel < 1.5) return { text: "IV-V (Light/Mod)", class: "warning" };
+            if (accel < 3.5) return { text: "VI-VII (Strong)", class: "warning" };
+            return { text: "VIII+ (Severe!)", class: "danger" };
+        }
+
+        function draw() {
+            ctx.fillStyle = '#0b0f19';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw grid lines
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.height; i += 30) {
+                ctx.beginPath();
+                ctx.moveTo(0, i);
+                ctx.lineTo(canvas.width, i);
+                ctx.stroke();
+            }
+
+            // Draw waveform
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            const sliceWidth = canvas.width / (historyData.length - 1);
+            let x = 0;
+
+            for (let i = 0; i < historyData.length; i++) {
+                const v = historyData[i];
+                const y = (canvas.height / 2) - (v * 15);
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+                x += sliceWidth;
+            }
+            ctx.stroke();
+            requestAnimationFrame(draw);
+        }
+        requestAnimationFrame(draw);
+
+        function handleMotion(event) {
+            const acc = event.accelerationIncludingGravity;
+            if (!acc) return;
+            // Subtract approximate gravity on Z or use magnitude deviation
+            const magnitude = Math.sqrt(acc.x*acc.x + acc.y*acc.y + (acc.z-9.8)*(acc.z-9.8));
+            
+            historyData.shift();
+            historyData.push(magnitude);
+
+            if (magnitude > peak) {
+                peak = magnitude;
+                peakVal.textContent = peak.toFixed(2);
+                const merc = getMercalli(peak);
+                intensityVal.textContent = merc.text;
+                statusBadge.className = `badge ${merc.class}`;
+                statusBadge.textContent = merc.text.split(' ')[0];
+            }
+        }
+
+        permissionBtn.addEventListener('click', async () => {
+            if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+                try {
+                    const response = await DeviceMotionEvent.requestPermission();
+                    if (response === 'granted') {
+                        startSensor();
+                    } else {
+                        log('Permission denied for DeviceMotion.');
+                    }
+                } catch (e) {
+                    log('Error requesting permission: ' + e);
+                }
+            } else {
+                startSensor();
+            }
+        });
+
+        function startSensor() {
+            window.addEventListener('devicemotion', handleMotion);
+            isMonitoring = true;
+            permissionBtn.textContent = 'Sensor Active';
+            permissionBtn.style.background = '#059669';
+            statusBadge.className = 'badge safe';
+            statusBadge.textContent = 'Active';
+            log('Motion sensors active.');
+        }
+    </script>
+</body>
+</html>
