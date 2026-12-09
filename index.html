@@ -153,7 +153,8 @@
         // Periodically decay peak so it doesn't get stuck permanently
         setInterval(() => {
             if (peak > 0) {
-                peak = Math.max(0, peak - 0.05);
+                peak *= 0.92; // Exponential decay so high peaks drop down much faster
+                if (peak < 0.05) peak = 0;
                 peakVal.textContent = peak.toFixed(2);
                 const merc = getMercalli(peak);
                 intensityVal.textContent = merc.text;
