@@ -150,6 +150,18 @@
             }
         }
 
+        // Periodically decay peak so it doesn't get stuck permanently
+        setInterval(() => {
+            if (peak > 0) {
+                peak = Math.max(0, peak - 0.05);
+                peakVal.textContent = peak.toFixed(2);
+                const merc = getMercalli(peak);
+                intensityVal.textContent = merc.text;
+                statusBadge.className = `badge ${merc.class}`;
+                statusBadge.textContent = merc.text.split(' ')[0];
+            }
+        }, 100);
+
         permissionBtn.addEventListener('click', async () => {
             if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
                 try {
