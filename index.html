@@ -133,8 +133,9 @@
         function handleMotion(event) {
             const acc = event.accelerationIncludingGravity;
             if (!acc) return;
-            // Subtract approximate gravity on Z or use magnitude deviation
-            const magnitude = Math.sqrt(acc.x*acc.x + acc.y*acc.y + (acc.z-9.8)*(acc.z-9.8));
+            // Calculate deviation from standard gravity (9.8 m/s^2) regardless of orientation
+            const totalAcc = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
+            const magnitude = Math.abs(totalAcc - 9.8);
             
             historyData.shift();
             historyData.push(magnitude);
